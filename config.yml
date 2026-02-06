@@ -14,27 +14,32 @@ database:
 telegram:
   bot_token: "YOUR_TELEGRAM_BOT_TOKEN"
   chat_id: "YOUR_TELEGRAM_CHAT_ID"
+  hysteresis_interval_minutes: 60 # Интервал в минутах, в течение которого не отправляются повторные алерты одного типа
 
 # Detector thresholds - these will be populated and explained during the 'experiments' phase
+# Значения скорректированы по заданию
 detectors:
   black:
-    mean_brightness_threshold: 30
-    variance_threshold: 50
-    temporal_frames_n: 2 # N out of M frames
-    temporal_frames_m: 3
+    mean_brightness_threshold: 10 # По заданию: meany < 10
+    variance_threshold: 5 # По заданию: var < 5
+    temporal_frames_n: 2 # По заданию: на 2 кадрах подряд
+    temporal_frames_m: 2 # По заданию: на 2 кадрах подряд
   freeze:
-    phash_threshold: 8 # Hamming distance
-    temporal_frames_n: 2
-    temporal_frames_m: 3
+    phash_threshold: 6 # По заданию: pHash_distance <= 6
+    temporal_frames_n: 2 # По заданию: на 2 из 3 кадров
+    temporal_frames_m: 3 # По заданию: на 2 из 3 кадров
   stripes:
-    deviation_threshold: 0.15 # Relative deviation
+    deviation_threshold: 0.25 # По заданию: отклонение > 25% (0.25)
     temporal_frames_n: 2
     temporal_frames_m: 3
   dead_pixels:
-    cluster_min_size: 5 # Minimum size of a dead pixel cluster
-    temporal_frames_n: 2
-    temporal_frames_m: 3
+    cluster_min_size: 50 # По заданию: кластер >= 50 px
+    temporal_frames_n: 2 # По заданию: сохраняется 2 кадра
+    temporal_frames_m: 2 # По заданию: сохраняется 2 кадра
+    pixel_deviation_threshold: 30 # Сохранено, можно калибровать
+    median_blur_ksize: 5 # Сохранено, можно калибровать
   color:
-    delta_e_threshold: 10 # Delta E against calibrated reference
+    delta_e_threshold: 12 # По заданию: ЛЕ > 12
     temporal_frames_n: 2
     temporal_frames_m: 3
+    reference_color_lab: [50, 0, 0] # Example: mid-gray color in LAB, will be calibrated

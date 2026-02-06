@@ -3,27 +3,27 @@ import yaml
 from pathlib import Path
 from datetime import datetime
 import json
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 
-# Load configuration
+# Загрузка конфигурации
 try:
     with open("config.yml", "r") as f:
         config = yaml.safe_load(f)
 except FileNotFoundError:
-    print("config.yml not found. Please create it.")
+    print("config.yml не найден. Пожалуйста, создайте его.")
     exit(1)
 
 DB_PATH = Path(config.get("database", {}).get("path", "data/monitor.db"))
 
 def get_db_connection():
-    """Establishes a connection to the SQLite database."""
+    """Устанавливает соединение с базой данных SQLite."""
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row # Allows accessing columns by name
+    conn.row_factory = sqlite3.Row # Позволяет обращаться к столбцам по имени
     return conn
 
 def initialize_db():
-    """Initializes the database by creating tables if they don't exist."""
+    """Инициализирует базу данных, создавая таблицы, если они не существуют."""
     conn = get_db_connection()
     cursor = conn.cursor()
 
@@ -51,7 +51,7 @@ def initialize_db():
     conn.close()
 
 def write_status(screen_id: int, ts: datetime, health_score: int, flags: Dict[str, Any]):
-    """Writes a screen status entry to the database."""
+    """Записывает статус экрана в базу данных."""
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute(
@@ -62,7 +62,7 @@ def write_status(screen_id: int, ts: datetime, health_score: int, flags: Dict[st
     conn.close()
 
 def write_alert(screen_id: int, ts: datetime, alert_type: str, severity: str, thumb_path: Path):
-    """Writes an alert entry to the database."""
+    """Записывает оповещение в базу данных."""
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute(
@@ -73,7 +73,7 @@ def write_alert(screen_id: int, ts: datetime, alert_type: str, severity: str, th
     conn.close()
 
 def get_last_n_statuses(screen_id: int, n: int) -> List[Dict[str, Any]]:
-    """Retrieves the last N status entries for a given screen_id."""
+    """Получает последние N записей о статусе для указанного screen_id."""
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute(
@@ -91,6 +91,25 @@ def get_last_n_statuses(screen_id: int, n: int) -> List[Dict[str, Any]]:
         results.append(status_dict)
     return results
 
-# Call initialize_db when this module is imported to ensure tables exist
+def get_last_alert_by_type_and_screen(screen_id: int, alert_type: str) -> Optional[Dict[str, Any]]:
+    """
+    Получает последнее оповещение определенного типа для заданного экрана.
+    Возвращает словарь с данными оповещения или None, если не найдено.
+    """
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT id, screen_id, ts, type, severity, thumb_path FROM alerts "
+        "WHERE screen_id = ? AND type = ? ORDER BY ts DESC LIMIT 1",
+        (screen_id, alert_type)
+    )
+    row = cursor.fetchone()
+    conn.close()
+    
+    if row:
+        return dict(row)
+    return None
+
+# Вызываем initialize_db при импорте модуля, чтобы убедиться, что таблицы существуют
 initialize_db()
 
