@@ -2,14 +2,22 @@ import yaml
 from pathlib import Path
 from datetime import datetime
 from typing import List, Optional
+import aiofiles
+import logging
+import sys
+
+logger = logging.getLogger(__name__)
 
 # Загрузка конфигурации
 try:
     with open("config.yml", "r") as f:
         config = yaml.safe_load(f)
 except FileNotFoundError:
-    print("config.yml не найден. Пожалуйста, создайте его.")
-    exit(1)
+    logger.critical("config.yml не найден. Пожалуйста, создайте его.")
+    sys.exit(1)
+except yaml.YAMLError as e:
+    logger.critical(f"Ошибка при парсинге config.yml: {e}")
+    sys.exit(1)
 
 STORAGE_BASE_DIR = Path(config.get("storage", {}).get("base_dir", "storage"))
 
@@ -44,6 +52,7 @@ async def get_previous_snapshots(screen_id: int, current_timestamp: datetime, co
     # Пока что просто соберем все и отсортируем.
     
     if not screen_dir_base.exists():
+        logger.debug(f"Директория для screen_id {screen_id} не найдена: {screen_dir_base}")
         return []
 
     # Проходим по всем директориям для поиска файлов изображений
@@ -64,7 +73,7 @@ async def get_previous_snapshots(screen_id: int, current_timestamp: datetime, co
                     if img_timestamp < current_timestamp:
                         all_snapshots.append((img_timestamp, img_file))
                 except ValueError:
-                    # Игнорируем файлы с нестандартными именами
+                    logger.warning(f"Пропущен файл с некорректным именем времени: {img_file.name}")
                     continue
     
     # Сортируем по временной метке в убывающем порядке и возвращаем пути

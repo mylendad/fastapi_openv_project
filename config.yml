@@ -1,22 +1,19 @@
-# Global settings
+# Глобальные настройки
 app_name: "LED Screen Monitoring System"
-log_level: "INFO"
 
-# Storage settings
+# Настройки анализатора
+analyzer:
+  historical_frames_count: 3 # Количество предыдущих снимков для анализа
+
+# Настройки хранилища
 storage:
-  base_dir: "storage" # Base directory for storing images
+  base_dir: "storage" # Базовая директория для хранения изображений
 
-# Database settings
+# Настройки базы данных
 database:
-  path: "data/monitor.db" # Path to SQLite database
+  path: "data/monitor.db" # Путь к базе данных SQLite
 
-# Telegram settings
-telegram:
-  bot_token: "YOUR_TELEGRAM_BOT_TOKEN"
-  chat_id: "YOUR_TELEGRAM_CHAT_ID"
-  hysteresis_interval_minutes: 60 # Интервал в минутах, в течение которого не отправляются повторные алерты одного типа
-
-# Detector thresholds - these will be populated and explained during the 'experiments' phase
+# Пороги детекторов - будут заполнены и объяснены на этапе 'экспериментов'
 # Значения скорректированы по заданию
 detectors:
   black:
@@ -42,4 +39,4 @@ detectors:
     delta_e_threshold: 12 # По заданию: ЛЕ > 12
     temporal_frames_n: 2
     temporal_frames_m: 3
-    reference_color_lab: [50, 0, 0] # Example: mid-gray color in LAB, will be calibrated
+    reference_color_lab: [50, 0, 0] # Пример: средне-серый цвет в LAB, будет откалиброван
