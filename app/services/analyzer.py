@@ -121,9 +121,8 @@ class AnalyzerService:
             return
 
         # 2. Чтение истории кадров
-        # TODO: Уточнить, сколько кадров истории нужно. Пока используем count=3 для общей логики 2 из 3.
         history_frame_paths = await storage.get_previous_snapshots(
-            screen_id, timestamp, count=3
+            screen_id, timestamp, count=self.historical_frames_count
         )
         history_frames: List[np.ndarray] = []
         for path in history_frame_paths:
@@ -133,6 +132,24 @@ class AnalyzerService:
                     history_frames.append(frame)
             except Exception as e:
                 logger.error(f"Ошибка при загрузке исторического кадра {path}: {e}")
+        
+        # 2.5. Коррекция перспективы (Гомография)
+        homography_matrix = storage.get_homography_matrix(screen_id)
+        if homography_matrix is not None:
+            output_dims = (1920, 1080) # TODO: Вынести в конфиг
+            try:
+                logger.debug(f"Применяю гомографию для экрана {screen_id}")
+                # Выравниваем текущий кадр
+                current_frame_bgr = cv2.warpPerspective(current_frame_bgr, homography_matrix, output_dims)
+                # Выравниваем исторические кадры
+                warped_history = []
+                for hist_frame in history_frames:
+                    warped_history.append(cv2.warpPerspective(hist_frame, homography_matrix, output_dims))
+                history_frames = warped_history
+            except cv2.error as e:
+                logger.error(f"Ошибка применения гомографии для экрана {screen_id}: {e}")
+                # Продолжаем с невыровненными кадрами в случае ошибки
+                pass 
 
         all_detected_defects: List[Defect] = []
         current_frame_flags: Dict[str, bool] = {}

@@ -1,10 +1,11 @@
 import yaml
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Optional
 import aiofiles
 import logging
 import sys
+import numpy as np
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +69,9 @@ async def get_previous_snapshots(screen_id: int, current_timestamp: datetime, co
                         extracted_time_str = ":".join(time_str_parts)
                     
                     img_timestamp_str = f"{date_dir.name} {extracted_time_str}"
-                    img_timestamp = datetime.strptime(img_timestamp_str, "%Y-%m-%d %H:%M:%S.%f")
+                    naive_img_timestamp = datetime.strptime(img_timestamp_str, "%Y-%m-%d %H:%M:%S.%f")
+                    img_timestamp = naive_img_timestamp.replace(tzinfo=timezone.utc)
+
 
                     if img_timestamp < current_timestamp:
                         all_snapshots.append((img_timestamp, img_file))
@@ -79,4 +82,29 @@ async def get_previous_snapshots(screen_id: int, current_timestamp: datetime, co
     # Сортируем по временной метке в убывающем порядке и возвращаем пути
     all_snapshots.sort(key=lambda x: x[0], reverse=True)
     return [path for _, path in all_snapshots[:count]]
+
+def save_homography_matrix(screen_id: int, matrix: np.ndarray):
+    """
+    Сохраняет матрицу гомографии для экрана в .npy файл.
+    """
+    calibration_dir = STORAGE_BASE_DIR / "calibrations"
+    calibration_dir.mkdir(parents=True, exist_ok=True)
+    file_path = calibration_dir / f"{screen_id}.npy"
+    
+    np.save(file_path, matrix)
+    logger.info(f"Матрица гомографии для экрана {screen_id} сохранена в {file_path}")
+
+def get_homography_matrix(screen_id: int) -> Optional[np.ndarray]:
+    """
+    Загружает матрицу гомографии для экрана, если она существует.
+    """
+    calibration_dir = STORAGE_BASE_DIR / "calibrations"
+    file_path = calibration_dir / f"{screen_id}.npy"
+    
+    if file_path.exists():
+        logger.debug(f"Найдена матрица гомографии для экрана {screen_id}")
+        return np.load(file_path)
+    
+    logger.debug(f"Матрица гомографии для экрана {screen_id} не найдена.")
+    return None
 

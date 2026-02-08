@@ -45,12 +45,13 @@ class Alert(BaseModel):
     thumb_path: Optional[str] = None  # Путь к миниатюре изображения, если доступно
     related_defects: List[Defect] = []  # Дефекты, которые привели к оповещению
 
+
 class UploadSuccessResponse(BaseModel):
     """
     Модель для успешного ответа после загрузки файла.
     """
+
     message: str = "Snapshot uploaded successfully"
     screen_id: int
     timestamp: datetime
     file_path: str
-

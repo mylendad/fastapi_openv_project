@@ -8,7 +8,7 @@ from app.api.security import get_api_key
 from app.infrastructure import storage
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, UploadFile
 
-from fastapi_opencv_project.app.services.analyzer import analyzer_service
+from app.services.analyzer import analyzer_service
 
 logger = logging.getLogger(__name__)
 

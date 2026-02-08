@@ -1,116 +1,104 @@
-import cv2
+import argparse
+import sys
 import numpy as np
-import imagehash
-from PIL import Image
-import matplotlib.pyplot as plt
-from pathlib import Path
+import cv2
 
-# Создаем директорию для графиков, если она не существует
-PLOTS_DIR = Path("experiments/plots")
-PLOTS_DIR.mkdir(exist_ok=True)
+# Добавляем корневую директорию проекта в sys.path, чтобы можно было импортировать app
+# Это необходимо для запуска скрипта из командной строки
+sys.path.append('.') 
+from app.infrastructure import storage
 
-# --- 1. Генерация Синтетических Данных (Изображений) ---
+def main():
+    """
+    Основная функция для вычисления и сохранения матрицы гомографии.
+    """
+    parser = argparse.ArgumentParser(
+        description="Вычисляет и сохраняет матрицу гомографии для экрана.",
+        formatter_class=argparse.RawTextHelpFormatter,
+        epilog="""
+Пример использования:
+python experiments/run_calibration.py 1 --points "560,340;1830,400;1815,1280;550,1370"
 
-def create_synthetic_image(width=640, height=480, color=(128, 128, 128), noise_level=10):
-    """Создает синтетическое изображение с шумом."""
-    img = np.full((height, width, 3), color, dtype=np.uint8)
-    noise = np.random.randint(-noise_level, noise_level, img.shape, dtype=np.int16)
-    img = np.clip(img.astype(np.int16) + noise, 0, 255).astype(np.uint8)
-    return img
-
-# --- 2. Функции для расчета метрик ---
-
-def get_brightness_metrics(frame: np.ndarray):
-    """Расчет средней яркости и дисперсии."""
-    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-    return np.mean(gray), np.var(gray)
-
-def get_phash_distance(frame1: np.ndarray, frame2: np.ndarray):
-    """Расчет pHash расстояния."""
-    hash1 = imagehash.phash(Image.fromarray(cv2.cvtColor(frame1, cv2.COLOR_BGR2RGB)))
-    hash2 = imagehash.phash(Image.fromarray(cv2.cvtColor(frame2, cv2.COLOR_BGR2RGB)))
-    return hash1 - hash2
-
-def get_projection_deviation(frame: np.ndarray):
-    """Расчет относительного отклонения проекций."""
-    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-    row_means = np.mean(gray, axis=1)
-    col_means = np.mean(gray, axis=0)
+Как получить точки:
+1. Откройте калибровочное изображение экрана в любом графическом редакторе (например, GIMP, Photoshop, Paint).
+2. Наведите курсор на четыре угловые точки вашего экрана на изображении.
+3. Запишите их X, Y координаты в порядке: верхний левый, верхний правый, нижний правый, нижний левый.
+4. Передайте их в аргумент --points, разделяя точки точкой с запятой, а координаты - запятой.
+"""
+    )
     
-    def calc_dev(projection):
-        mean_val = np.mean(projection)
-        if mean_val == 0: return 0
-        return np.max(np.abs(projection - mean_val) / mean_val)
+    parser.add_argument(
+        "screen_id", 
+        type=int, 
+        help="ID экрана для калибровки."
+    )
+    parser.add_argument(
+        "--points", 
+        type=str, 
+        required=True, 
+        help="Координаты 4-х точек на искаженном изображении. 
+Формат: 'x1,y1;x2,y2;x3,y3;x4,y4'"
+    )
+    parser.add_argument(
+        "--width",
+        type=int,
+        default=1920,
+        help="Целевая ширина изображения после коррекции."
+    )
+    parser.add_argument(
+        "--height",
+        type=int,
+        default=1080,
+        help="Целевая высота изображения после коррекции."
+    )
+    
+    args = parser.parse_args()
+    
+    # --- Парсинг точек ---
+    try:
+        src_points_list = [list(map(int, p.split(','))) for p in args.points.split(';')]
+        if len(src_points_list) != 4:
+            raise ValueError("Нужно указать ровно 4 точки.")
+        src_points = np.float32(src_points_list)
+    except Exception as e:
+        print(f"Ошибка: Неверный формат точек. Убедитесь, что вы используете формат 'x1,y1;x2,y2;x3,y3;x4,y4'.")
+        print(f"Детали ошибки: {e}")
+        sys.exit(1)
         
-    return max(calc_dev(row_means), calc_dev(col_means))
-
-def get_delta_e(frame: np.ndarray, ref_color_bgr=(128, 128, 128)):
-    """Расчет Delta E 76."""
-    ref_color_lab = cv2.cvtColor(np.uint8([[ref_color_bgr]]), cv2.COLOR_BGR2LAB)[0][0]
-    frame_lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
-    mean_frame_lab = np.mean(frame_lab, axis=(0, 1))
-    return np.linalg.norm(mean_frame_lab.astype(np.float64) - ref_color_lab.astype(np.float64))
-
-
-# --- 3. Функции для генерации и отрисовки графиков ---
-
-def plot_distribution(data_normal, data_defective, title, xlabel, config_threshold, plot_path):
-    """Отрисовывает гистограмму распределения для нормальных и дефектных данных."""
-    plt.figure(figsize=(10, 6))
-    plt.hist(data_normal, bins=30, alpha=0.7, label="Нормальные кадры", color="green")
-    plt.hist(data_defective, bins=30, alpha=0.7, label="Дефектные кадры", color="red")
-    plt.axvline(config_threshold, color='blue', linestyle='--', linewidth=2, label=f"Порог в config.yml = {config_threshold}")
-    plt.title(title)
-    plt.xlabel(xlabel)
-    plt.ylabel("Количество кадров")
-    plt.legend()
-    plt.grid(True)
-    plt.savefig(PLOTS_DIR / plot_path)
-    plt.close()
-    print(f"График сохранен: {PLOTS_DIR / plot_path}")
-
-def run_all_calibrations():
-    """Запускает все калибровочные симуляции."""
+    # --- Определение целевых точек ---
+    dst_points = np.float32([
+        [0, 0],                         # Верхний левый
+        [args.width, 0],                # Верхний правый
+        [args.width, args.height],      # Нижний правый
+        [0, args.height]                # Нижний левый
+    ])
     
-    # --- Black Detector Calibration ---
-    print("\n--- Калибровка BlackDetector ---")
-    normal_brightness = [get_brightness_metrics(create_synthetic_image(color=(np.random.randint(50, 200),)*3))[0] for _ in range(100)]
-    defective_brightness = [get_brightness_metrics(create_synthetic_image(color=(0,0,0), noise_level=5))[0] for _ in range(100)]
-    plot_distribution(normal_brightness, defective_brightness, "Распределение средней яркости", "Средняя яркость", 10, "black_detector_brightness.png")
-    
-    normal_variance = [get_brightness_metrics(create_synthetic_image(color=(np.random.randint(50, 200),)*3))[1] for _ in range(100)]
-    defective_variance = [get_brightness_metrics(create_synthetic_image(color=(0,0,0), noise_level=5))[1] for _ in range(100)]
-    plot_distribution(normal_variance, defective_variance, "Распределение дисперсии яркости", "Дисперсия", 5, "black_detector_variance.png")
-
-    # --- Freeze Detector Calibration ---
-    print("\n--- Калибровка FreezeDetector ---")
-    frame_a = create_synthetic_image()
-    frame_b_different = create_synthetic_image(color=(150,150,150))
-    normal_phash_dist = [get_phash_distance(create_synthetic_image(), create_synthetic_image()) for _ in range(100)]
-    defective_phash_dist = [get_phash_distance(frame_a, create_synthetic_image(color=(128,128,128), noise_level=2)) for _ in range(100)] # Почти идентичные кадры
-    plot_distribution(normal_phash_dist, defective_phash_dist, "Распределение pHash расстояний", "pHash расстояние Хэмминга", 6, "freeze_detector_phash.png")
-
-    # --- Stripes Detector Calibration ---
-    print("\n--- Калибровка StripesDetector ---")
-    def create_stripes_image():
-        img = create_synthetic_image()
-        img[:, 100:120] = 0 # Черная вертикальная полоса
-        return img
-    normal_deviation = [get_projection_deviation(create_synthetic_image()) for _ in range(100)]
-    defective_deviation = [get_projection_deviation(create_stripes_image()) for _ in range(100)]
-    plot_distribution(normal_deviation, defective_deviation, "Распределение отклонения проекций", "Макс. относительное отклонение", 0.25, "stripes_detector_deviation.png")
-
-    # --- Color Detector Calibration ---
-    print("\n--- Калибровка ColorDetector ---")
-    ref_color = (128, 128, 128)
-    normal_delta_e = [get_delta_e(create_synthetic_image(color=ref_color), ref_color_bgr=ref_color) for _ in range(100)]
-    defective_delta_e = [get_delta_e(create_synthetic_image(color=(120, 120, 200)), ref_color_bgr=ref_color) for _ in range(100)] # Сдвиг в синий
-    plot_distribution(normal_delta_e, defective_delta_e, "Распределение Delta E", "Delta E (CIE76)", 12, "color_detector_delta_e.png")
-
+    # --- Вычисление и сохранение матрицы ---
+    try:
+        print(f"Вычисление матрицы гомографии для экрана ID={args.screen_id}...")
+        homography_matrix, _ = cv2.findHomography(src_points, dst_points, cv2.RANSAC, 5.0)
+        
+        if homography_matrix is None:
+            print("Ошибка: Не удалось вычислить матрицу гомографии. Проверьте правильность и порядок точек.")
+            sys.exit(1)
+            
+        storage.save_homography_matrix(args.screen_id, homography_matrix)
+        
+        print("\nПроверка:")
+        print("Исходные точки:\n", src_points)
+        print("\nЦелевые точки:\n", dst_points)
+        print("\nРассчитанная матрица гомографии (H):\n", homography_matrix)
+        print(f"\nУспешно! Матрица для экрана {args.screen_id} сохранена.")
+        
+    except ImportError:
+        print("\n---")
+        print("Ошибка: Не удалось импортировать модуль 'app.infrastructure.storage'.")
+        print("Убедитесь, что вы запускаете скрипт из корневой директории проекта (`fastapi_opencv_project`).")
+        print("---\n")
+        sys.exit(1)
+    except Exception as e:
+        print(f"Произошла непредвиденная ошибка: {e}")
+        sys.exit(1)
 
 if __name__ == "__main__":
-    print("Запуск симуляции калибровки порогов...")
-    print("Генерируются синтетические данные и создаются графики в папке 'experiments/plots/'.")
-    run_all_calibrations()
-    print("\nСимуляция калибровки завершена.")
-
+    main()
